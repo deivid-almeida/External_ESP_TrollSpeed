@@ -1,44 +1,56 @@
-# This workflow uses actions that are not certified by GitHub.
-# They are provided by a third-party and are governed by
-# separate terms of service, privacy policy, and support
-# documentation.
-
-name: MSBuild
+name: Build TrollSpeed (.tipa)
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "master" ]
   pull_request:
-    branches: [ "main" ]
-
-env:
-  # Path to the solution file relative to the root of the project.
-  SOLUTION_FILE_PATH: .
-
-  # Configuration type to build.
-  # You can convert this to a build matrix if you need coverage of multiple configuration types.
-  # https://docs.github.com/actions/learn-github-actions/managing-complex-workflows#using-a-build-matrix
-  BUILD_CONFIGURATION: Release
-
-permissions:
-  contents: read
+    branches: [ "main", "master" ]
+  workflow_dispatch:
 
 jobs:
   build:
-    runs-on: windows-latest
+    runs-on: macos-latest
+
+    env:
+      THEOS: ${{ runner.temp }}/theos
 
     steps:
-    - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
-    - name: Add MSBuild to PATH
-      uses: microsoft/setup-msbuild@v1.0.2
+      - name: Install Theos
+        run: |
+          git clone --recursive https://github.com/theos/theos.git "$THEOS"
+          mkdir -p "$THEOS/sdks"
 
-    - name: Restore NuGet packages
-      working-directory: ${{env.GITHUB_WORKSPACE}}
-      run: nuget restore ${{env.SOLUTION_FILE_PATH}}
+      - name: Setup iOS SDK
+        env:
+          SDK_URL: ${{ secrets.IOS_SDK_URL }}
+        run: |
+          if [ -z "$SDK_URL" ]; then
+            echo "Erro: configure o secret IOS_SDK_URL apontando para o arquivo .tar.xz ou .zip do iPhoneOS SDK."
+            exit 1
+          fi
+          curl -fsSL "$SDK_URL" -o "$RUNNER_TEMP/sdk_archive"
+          case "$SDK_URL" in
+            *.zip)
+              unzip -q "$RUNNER_TEMP/sdk_archive" -d "$THEOS/sdks/"
+              ;;
+            *)
+              tar -xf "$RUNNER_TEMP/sdk_archive" -C "$THEOS/sdks/"
+              ;;
+          esac
+          ls -la "$THEOS/sdks/"
 
-    - name: Build
-      working-directory: ${{env.GITHUB_WORKSPACE}}
-      # Add additional options to the MSBuild command line here (like platform or verbosity level).
-      # See https://docs.microsoft.com/visualstudio/msbuild/msbuild-command-line-reference
-      run: msbuild /m /p:Configuration=${{env.BUILD_CONFIGURATION}} ${{env.SOLUTION_FILE_PATH}}
+      - name: Build package with Theos
+        run: |
+          make package FINALPACKAGE=1 FOR_RELEASE=1
+
+      - name: Upload TrollSpeed.tipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TrollSpeed-tipa
+          path: packages/TrollSpeed.tipa
+          if-no-files-found: error
