@@ -17,13 +17,12 @@ struct ESPBox {
     CGFloat height;
     int curHP;
     int maxHP;
-    __unsafe_unretained NSString *name;
 };
 
 @interface ESP_View : UIView
 
 - (instancetype)initWithFrame:(CGRect)frame;
-- (void)setBoxes:(NSArray<NSValue *> *)boxes;
+- (void)setBoxes:(NSArray<NSValue *> *)boxes names:(NSArray<NSString *> *)names;
 - (void)updateBoxes;
 - (void)update_data;
 - (void)reloadSettings;
