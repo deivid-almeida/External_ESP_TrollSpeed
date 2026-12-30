@@ -14,9 +14,6 @@ on:
 jobs:
   build:
     runs-on: macos-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
     permissions:
       contents: write
     env:
