@@ -150,3 +150,253 @@ static HUDSettings DefaultHUDSettings(void) {
 
 - (void)setBoxes:(NSArray<NSValue *> *)boxes names:(NSArray<NSString *> *)names {
     if (self.isShuttingDown) return;
+    _boxesData = [boxes copy];
+    _namesData = [names copy];
+    [self updateBoxes];
+}
+
+- (void)ensureLayerPoolCount:(NSUInteger)count {
+    while (self.boxLayers.count < count) {
+        CALayer *boxLayer = [CALayer layer];
+        boxLayer.borderColor = [UIColor colorWithRed:1.0 green:0.0 blue:0.0 alpha:0.85].CGColor;
+        boxLayer.borderWidth = 1.5;
+        boxLayer.cornerRadius = 2.0;
+        [self.layer addSublayer:boxLayer];
+        [self.boxLayers addObject:boxLayer];
+
+        CATextLayer *nameLayer = [CATextLayer layer];
+        nameLayer.fontSize = 11.0;
+        nameLayer.alignmentMode = kCAAlignmentCenter;
+        nameLayer.foregroundColor = [UIColor whiteColor].CGColor;
+        nameLayer.contentsScale = [UIScreen mainScreen].scale;
+        nameLayer.wrapped = NO;
+        [self.layer addSublayer:nameLayer];
+        [self.nameLayers addObject:nameLayer];
+
+        CALayer *hpBg = [CALayer layer];
+        hpBg.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.65].CGColor;
+        [self.layer addSublayer:hpBg];
+        [self.hpBgLayers addObject:hpBg];
+
+        CALayer *hpFill = [CALayer layer];
+        hpFill.backgroundColor = [UIColor greenColor].CGColor;
+        [hpBg addSublayer:hpFill];
+        [self.hpFillLayers addObject:hpFill];
+    }
+}
+
+- (void)updateBoxes {
+    if (self.isShuttingDown || !self.window) return;
+
+    NSUInteger count = self.boxesData.count;
+    [self ensureLayerPoolCount:count];
+
+    HUDSettings cfg = self.settings;
+
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+
+    for (NSUInteger i = 0; i < self.boxLayers.count; i++) {
+        CALayer *boxLayer = self.boxLayers[i];
+        CATextLayer *nameLayer = self.nameLayers[i];
+        CALayer *hpBg = self.hpBgLayers[i];
+        CALayer *hpFill = self.hpFillLayers[i];
+
+        if (i < count) {
+            ESPBox box{};
+            [self.boxesData[i] getValue:&box];
+
+            boxLayer.hidden = !cfg.showBoxes;
+            if (cfg.showBoxes) {
+                boxLayer.frame = CGRectMake(box.pos.x, box.pos.y, box.width, box.height);
+            }
+
+            NSString *boxName = (i < self.namesData.count) ? self.namesData[i] : @"";
+            nameLayer.hidden = !cfg.showNames || (boxName.length == 0);
+            if (!nameLayer.hidden) {
+                nameLayer.string = boxName;
+                CGFloat labelWidth = MAX(box.width + 24.0, 70.0);
+                nameLayer.frame = CGRectMake(box.pos.x + (box.width - labelWidth) * 0.5,
+                                             box.pos.y - 15.0,
+                                             labelWidth,
+                                             14.0);
+            }
+
+            hpBg.hidden = !cfg.showHealth || (box.maxHP <= 0);
+            if (!hpBg.hidden) {
+                CGFloat ratio = static_cast<CGFloat>(box.curHP) / static_cast<CGFloat>(box.maxHP);
+                ratio = MAX(0.0, MIN(1.0, ratio));
+
+                CGFloat barWidth = 3.0;
+                CGFloat barX = box.pos.x - (barWidth + 2.0);
+                hpBg.frame = CGRectMake(barX, box.pos.y, barWidth, box.height);
+                hpFill.frame = CGRectMake(0.0, box.height * (1.0 - ratio), barWidth, box.height * ratio);
+
+                if (ratio > 0.5) {
+                    hpFill.backgroundColor = [UIColor greenColor].CGColor;
+                } else if (ratio > 0.25) {
+                    hpFill.backgroundColor = [UIColor yellowColor].CGColor;
+                } else {
+                    hpFill.backgroundColor = [UIColor redColor].CGColor;
+                }
+            }
+        } else {
+            boxLayer.hidden = YES;
+            nameLayer.hidden = YES;
+            hpBg.hidden = YES;
+        }
+    }
+
+    [CATransaction commit];
+}
+
+- (void)shutdown {
+    if (self.isShuttingDown) return;
+    self.isShuttingDown = YES;
+
+    [self.displayLink invalidate];
+    [self.displayLinkDATA invalidate];
+    self.displayLink = nil;
+    self.displayLinkDATA = nil;
+    _boxesData = nil;
+    _namesData = nil;
+
+    for (CALayer *layer in self.boxLayers) {
+        [layer removeFromSuperlayer];
+    }
+    for (CALayer *layer in self.nameLayers) {
+        [layer removeFromSuperlayer];
+    }
+    for (CALayer *layer in self.hpBgLayers) {
+        [layer removeFromSuperlayer];
+    }
+
+    [self.boxLayers removeAllObjects];
+    [self.nameLayers removeAllObjects];
+    [self.hpBgLayers removeAllObjects];
+    [self.hpFillLayers removeAllObjects];
+
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
+    [self removeFromSuperview];
+}
+
+- (void)dealloc {
+    [self shutdown];
+}
+
+- (void)update_data {
+    if (self.isShuttingDown || s_moduleBase == 0 || s_moduleBase == kInvalidModuleBase) {
+        return;
+    }
+
+    uint64_t matchGame = getMatchGame(s_moduleBase);
+    if (!isValidPtr(matchGame)) {
+        [self setBoxes:@[] names:@[]];
+        return;
+    }
+
+    uint64_t camera = CameraMain(matchGame);
+    uint64_t match = getMatch(matchGame);
+    if (!isValidPtr(camera) || !isValidPtr(match)) {
+        [self setBoxes:@[] names:@[]];
+        return;
+    }
+
+    uint64_t myPawnObject = getLocalPlayer(match);
+    if (!isValidPtr(myPawnObject)) {
+        [self setBoxes:@[] names:@[]];
+        return;
+    }
+
+    uint64_t mainCameraTransform = 0;
+    if (!TryReadAddr(myPawnObject + kMainCameraTransformOffset, mainCameraTransform) || !isValidPtr(mainCameraTransform)) {
+        [self setBoxes:@[] names:@[]];
+        return;
+    }
+
+    Vector3 myLocation = getPositionExt(mainCameraTransform);
+
+    uint64_t playerList = 0;
+    uint64_t tValue = 0;
+    int32_t countValue = 0;
+
+    if (!TryReadAddr(match + kPlayerListOffset, playerList) || !isValidPtr(playerList) ||
+        !TryReadAddr(playerList + kPlayerArrayOffset, tValue) || !isValidPtr(tValue) ||
+        !TryReadAddr(tValue + kPlayerCountOffset, countValue) || countValue <= 0) {
+        [self setBoxes:@[] names:@[]];
+        return;
+    }
+
+    if (countValue > 128) {
+        countValue = 128;
+    }
+
+    float *matrix = GetViewMatrix(camera);
+    if (!matrix) {
+        [self setBoxes:@[] names:@[]];
+        return;
+    }
+
+    const CGFloat screenW = sWidth;
+    const CGFloat screenH = sHeight;
+    const float maxDist = self.settings.maxDistance;
+    const BOOL filterTeammates = self.settings.filterTeammates;
+
+    NSMutableArray<NSValue *> *boxesMutable = [NSMutableArray arrayWithCapacity:static_cast<NSUInteger>(countValue)];
+    NSMutableArray<NSString *> *namesMutable = [NSMutableArray arrayWithCapacity:static_cast<NSUInteger>(countValue)];
+
+    for (int32_t i = 0; i < countValue; i++) {
+        uint64_t pawnObject = 0;
+        if (!TryReadAddr(tValue + kPlayerItemsOffset + static_cast<uint64_t>(i) * 8ULL, pawnObject) ||
+            !isValidPtr(pawnObject) || pawnObject == myPawnObject) {
+            continue;
+        }
+
+        if (filterTeammates && isLocalTeamMate(myPawnObject, pawnObject)) {
+            continue;
+        }
+
+        Vector3 headLocation = getPositionExt(getHead(pawnObject));
+        headLocation.y += 0.2f;
+
+        const float dist = Vector3::Distance(myLocation, headLocation);
+        if (dist <= 0.0f || dist > maxDist) {
+            continue;
+        }
+
+        Vector3 rightToePos = getPositionExt(getRightToeNode(pawnObject));
+        Vector3 w2sHead = WorldToScreen(headLocation, matrix, screenW, screenH);
+        Vector3 w2sToe = WorldToScreen(rightToePos, matrix, screenW, screenH);
+
+        const float boxHeight = std::fabs(w2sHead.y - w2sToe.y);
+        if (boxHeight < 2.0f || boxHeight > screenH * 1.5f) {
+            continue;
+        }
+
+        const float boxWidth = boxHeight * 0.5f;
+        const float x = w2sHead.x - boxWidth * 0.5f;
+        const float y = w2sHead.y;
+
+        NSString *name = @"";
+        if (self.settings.showNames && GetNickName != NULL) {
+            name = GetNickName(pawnObject) ?: @"";
+        }
+        int curHP = self.settings.showHealth ? get_CurHP(pawnObject) : 0;
+        int maxHP = self.settings.showHealth ? get_MaxHP(pawnObject) : 0;
+
+        ESPBox espBox{};
+        espBox.pos = Vector3(x, y, 0.0f);
+        espBox.width = boxWidth;
+        espBox.height = boxHeight;
+        espBox.curHP = curHP;
+        espBox.maxHP = maxHP;
+
+        NSValue *val = [NSValue valueWithBytes:&espBox objCType:@encode(ESPBox)];
+        [boxesMutable addObject:val];
+        [namesMutable addObject:name];
+    }
+
+    [self setBoxes:boxesMutable names:namesMutable];
+}
+
+@end
