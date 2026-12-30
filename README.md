@@ -2,15 +2,6 @@
 
 Project external ESP logic, based on TrollSpeed UI.
 
-<br>
-<p align="center">
-  <img src="images/preview_1.png" width="45%" alt="ESP Preview 1" style="border-radius: 8px;">
-  &nbsp; &nbsp;
-  <img src="images/preview_2.png" width="45%" alt="ESP Preview 2" style="border-radius: 8px;">
-</p>
-<br>
-
-> **Note:** Write-up coming soon.
 
 ---
 
