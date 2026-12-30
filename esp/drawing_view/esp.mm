@@ -1,16 +1,6 @@
 #import "esp.h"
 #include <cmath>
 
-// Se GetNickName estiver declarada em outro header do seu projeto (ex.: GameLogic.h ou utf.h),
-// inclua esse header aqui para usar a implementação real diretamente.
-#ifdef __cplusplus
-extern "C" {
-#endif
-NSString *GetNickName(uint64_t pawnObject) __attribute__((weak));
-#ifdef __cplusplus
-}
-#endif
-
 #define sWidth  CGRectGetWidth([UIScreen mainScreen].bounds)
 #define sHeight CGRectGetHeight([UIScreen mainScreen].bounds)
 
@@ -378,7 +368,7 @@ static HUDSettings DefaultHUDSettings(void) {
         const float y = w2sHead.y;
 
         NSString *name = @"";
-        if (self.settings.showNames && GetNickName != NULL) {
+        if (self.settings.showNames) {
             name = GetNickName(pawnObject) ?: @"";
         }
         int curHP = self.settings.showHealth ? get_CurHP(pawnObject) : 0;
