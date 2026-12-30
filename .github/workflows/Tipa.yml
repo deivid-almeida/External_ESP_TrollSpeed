@@ -13,9 +13,7 @@ on:
 
 jobs:
   build:
-    runs-on: jobs:
-  build:
-    runs-on: macos-15-intel   # ou macos-26-intel
+    runs-on: macos-15-intel
 
     permissions:
       contents: write
