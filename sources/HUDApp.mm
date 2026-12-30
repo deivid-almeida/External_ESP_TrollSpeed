@@ -97,9 +97,7 @@ int main(int argc, char *argv[]) {
                                atomically:YES
                                  encoding:NSUTF8StringEncoding
                                     error:&writeErr];
-            if (!ok) {
-                NSLog(@"[HUDApp] Falha ao gravar PID em %@: %@", pidFilePath, writeErr);
-            }
+            NSLog(@"[HUDApp] pid=%d path=%@ writeOK=%d err=%@", pid, pidFilePath, ok, writeErr);
 
             [UIScreen initialize];
             CFRunLoopGetCurrent();
@@ -108,8 +106,12 @@ int main(int argc, char *argv[]) {
             BKSDisplayServicesStart();
             UIApplicationInitialize();
 
-            UIApplicationInstantiateSingleton(objc_getClass("HUDMainApplication"));
-            static id<UIApplicationDelegate> appDelegate = [[objc_getClass("HUDMainApplicationDelegate") alloc] init];
+            Class appCls = objc_getClass("HUDMainApplication");
+            Class delCls = objc_getClass("HUDMainApplicationDelegate");
+            NSLog(@"[HUDApp] appCls=%@ delCls=%@", appCls, delCls);
+
+            UIApplicationInstantiateSingleton(appCls);
+            static id<UIApplicationDelegate> appDelegate = [[delCls alloc] init];
             [UIApplication.sharedApplication setDelegate:appDelegate];
             [UIApplication.sharedApplication _accessibilityInit];
 
