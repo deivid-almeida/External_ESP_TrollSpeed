@@ -33,20 +33,7 @@ jobs:
           mkdir -p "$THEOS/sdks"
 
       - name: Setup iOS SDK
-        env:
-          SDK_URL: ${{ secrets.IOS_SDK_URL }}
         run: |
-          if [ -z "$SDK_URL" ]; then
-            echo "Erro: configure o secret IOS_SDK_URL apontando para o arquivo .tar.xz ou .zip do iPhoneOS SDK."
-            exit 1
-          fi
-          curl -fsSL "$SDK_URL" -o "$RUNNER_TEMP/sdk_archive"
-          case "$SDK_URL" in
-            *.zip)
-              unzip -q "$RUNNER_TEMP/sdk_archive" -d "$THEOS/sdks/"
-              ;;
-            *)
-              tar -xf "$RUNNER_TEMP/sdk_archive" -C "$THEOS/sdks/"
-              ;;
-          esac
-          ls -la "$THEOS/sdks/"
+          git clone --depth=1 https://github.com/theos/sdks.git "$RUNNER_TEMP/sdks"
+          cp -R "$RUNNER_TEMP"/sdks/*.sdk "$THEOS/sdks/"
+          ls "$THEOS/sdks/"
