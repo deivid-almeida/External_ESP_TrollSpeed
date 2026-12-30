@@ -92,10 +92,14 @@ int main(int argc, char *argv[]) {
             NSString *pidFilePath = ROOT_PATH_NS(PID_PATH);
 
             NSString *pidString = [NSString stringWithFormat:@"%d", pid];
-            [pidString writeToFile:pidFilePath
-                        atomically:YES
-                          encoding:NSUTF8StringEncoding
-                             error:nil];
+            NSError *writeErr = nil;
+            BOOL ok = [pidString writeToFile:pidFilePath
+                               atomically:YES
+                                 encoding:NSUTF8StringEncoding
+                                    error:&writeErr];
+            if (!ok) {
+                NSLog(@"[HUDApp] Falha ao gravar PID em %@: %@", pidFilePath, writeErr);
+            }
 
             [UIScreen initialize];
             CFRunLoopGetCurrent();
