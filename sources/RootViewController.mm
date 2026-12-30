@@ -142,7 +142,13 @@ static const CGFloat _gAuthorLabelBottomConstraintConstantRegular = -80.f;
     });
 
     NSString *buttonTitle = isRemoteHUDActive ? NSLocalizedString(@"Exit HUD", nil) : NSLocalizedString(@"Open HUD", nil);
-    [mainButton setTitle:buttonTitle forState:UIControlStateNormal];
+    if (@available(iOS 15.0, *)) {
+        UIButtonConfiguration *config = mainButton.configuration ?: [UIButtonConfiguration tintedButtonConfiguration];
+        config.title = buttonTitle;
+        mainButton.configuration = config;
+    } else {
+        [mainButton setTitle:buttonTitle forState:UIControlStateNormal];
+    }
     [authorLabel setAttributedText:(isRemoteHUDActive ? hintAttributedString : creditsAttributedString)];
 }
 
@@ -159,6 +165,7 @@ static const CGFloat _gAuthorLabelBottomConstraintConstantRegular = -80.f;
 - (void)tapMainButton:(UIButton *)sender {
     BOOL currentlyEnabled = [self isHUDEnabled];
     [self setHUDEnabled:!currentlyEnabled];
+    [self reloadMainButtonState];
 
     [self.backgroundView setUserInteractionEnabled:NO];
 #pragma push_macro("weak")
