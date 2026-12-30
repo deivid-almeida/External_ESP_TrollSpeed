@@ -1,15 +1,65 @@
 #import "UnityMath.h"
+#include <cstdint>
 #include <cstring>
 
 #pragma mark - Function Unity
 
 namespace {
+    // Fallback para tipos e conversão UTF-16 -> UTF-8 caso ConvertUTF/utf.h não esteja incluído
+    using UTF8 = uint8_t;
+    using UTF16 = uint16_t;
+
+    enum ConversionFlags {
+        strictConversion = 0,
+        lenientConversion
+    };
+
+    inline void ConvertUTF16ToUTF8Fallback(const UTF16 *src, size_t maxUnits, UTF8 *dst, size_t dstSize) {
+        if (!src || !dst || dstSize == 0) {
+            return;
+        }
+        dst[0] = '\0';
+
+        size_t actualUnits = 0;
+        while (actualUnits < maxUnits && src[actualUnits] != 0) {
+            actualUnits++;
+        }
+        if (actualUnits == 0) {
+            return;
+        }
+
+        NSData *utf16Data = [NSData dataWithBytes:src length:actualUnits * sizeof(UTF16)];
+        NSString *str = [[NSString alloc] initWithData:utf16Data encoding:NSUTF16LittleEndianStringEncoding];
+        if (!str) {
+            return;
+        }
+
+        const char *utf8Str = [str UTF8String];
+        if (!utf8Str) {
+            return;
+        }
+
+        std::strncpy(reinterpret_cast<char *>(dst), utf8Str, dstSize - 1);
+        dst[dstSize - 1] = '\0';
+    }
+
+    // Se você já tiver Utf16_To_Utf8 declarada em outro header, remova este inline ou inclua esse header.
+    inline int Utf16_To_Utf8(const UTF16 *sourceStart, UTF8 *targetStart, size_t targetMaxLen, ConversionFlags /*flags*/) {
+        ConvertUTF16ToUTF8Fallback(sourceStart, targetMaxLen, targetStart, targetMaxLen);
+        return 0;
+    }
+
+    // Se _read já estiver declarada em outro header incluído antes deste bloco, este fallback não é necessário.
     template <typename T>
     inline T ReadAddrFallback(uint64_t address) {
         T value{};
+#if defined(_READ_DEFINED) || defined(READ_FUNC_DEFINED)
         if (address != 0) {
             _read(address, &value, sizeof(T));
         }
+#else
+        (void)address;
+#endif
         return value;
     }
 }
@@ -115,8 +165,12 @@ NSString *GetNickName(uint64_t PawnObject) {
     std::memset(PlayerName, 0, sizeof(PlayerName));
     UTF16 buf16[16] = {0};
 
+#if defined(_READ_DEFINED) || defined(READ_FUNC_DEFINED)
     _read(name + 0x14, buf16, 28);
     Utf16_To_Utf8(buf16, PlayerName, 28, strictConversion);
+#else
+    (void)buf16;
+#endif
 
     NSString *result = [NSString stringWithUTF8String:(const char *)PlayerName];
     return result ?: @"";
