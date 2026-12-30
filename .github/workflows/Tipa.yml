@@ -1,15 +1,22 @@
-name: Build TrollSpeed (.tipa)
+name: Build and Release TrollSpeed (.tipa)
 
 on:
   push:
-    branches: [ "main", "master" ]
-  pull_request:
-    branches: [ "main", "master" ]
+    tags:
+      - "v*"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag da release (ex.: v1.12.1)"
+        required: true
+        type: string
 
 jobs:
   build:
     runs-on: macos-latest
+
+    permissions:
+      contents: write
 
     env:
       THEOS: ${{ runner.temp }}/theos
@@ -48,9 +55,10 @@ jobs:
         run: |
           make package FINALPACKAGE=1 FOR_RELEASE=1
 
-      - name: Upload TrollSpeed.tipa artifact
-        uses: actions/upload-artifact@v4
+      - name: Publish TrollSpeed.tipa to GitHub Release
+        uses: softprops/action-gh-release@v2
         with:
-          name: TrollSpeed-tipa
-          path: packages/TrollSpeed.tipa
-          if-no-files-found: error
+          tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          name: TrollSpeed ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          files: packages/TrollSpeed.tipa
+          generate_release_notes: true
