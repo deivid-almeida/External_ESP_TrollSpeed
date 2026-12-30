@@ -1,13 +1,10 @@
-//
-//  HUDHelper.mm
-//  TrollSpeed
-//
-//  Created by Lessica on 2024/1/24.
-//
-
 #import <cstdint>
+#import <cstdlib>
+#import <signal.h>
 #import <spawn.h>
 #import <notify.h>
+#import <unistd.h>
+#import <sys/wait.h>
 #import "rootless.h"
 #import <mach-o/dyld.h>
 
@@ -20,59 +17,113 @@ extern "C" int posix_spawnattr_set_persona_np(const posix_spawnattr_t* __restric
 extern "C" int posix_spawnattr_set_persona_uid_np(const posix_spawnattr_t* __restrict, uid_t);
 extern "C" int posix_spawnattr_set_persona_gid_np(const posix_spawnattr_t* __restrict, uid_t);
 
-BOOL IsHUDEnabled(void)
-{
-    NSString *pidString = [NSString stringWithContentsOfFile:ROOT_PATH_NS(PID_PATH)
-                                                    encoding:NSUTF8StringEncoding
-                                                       error:nil];
+namespace {
 
-    if (pidString)
-    {
-        pid_t pid = (pid_t)[pidString intValue];
-        int killed = kill(pid, 0);
-        return killed != 0;
+pid_t ReadStoredHUDPid(void) {
+    NSString *pidPath = ROOT_PATH_NS(PID_PATH);
+    NSError *err = nil;
+    NSString *pidString = [NSString stringWithContentsOfFile:pidPath
+                                                   encoding:NSUTF8StringEncoding
+                                                      error:&err];
+    if (err || pidString.length == 0) {
+        return -1;
     }
-    else return false;
+
+    long parsed = strtol([pidString UTF8String], nullptr, 10);
+    if (parsed <= 1 || parsed > INT32_MAX) {
+        return -1;
+    }
+    return static_cast<pid_t>(parsed);
 }
 
-void SetHUDEnabled(BOOL isEnabled)
-{
+void RemovePidFileIfMatches(pid_t expectedPid) {
+    NSString *pidPath = ROOT_PATH_NS(PID_PATH);
+    pid_t current = ReadStoredHUDPid();
+    if (current == -1 || current == expectedPid) {
+        unlink([pidPath UTF8String]);
+    }
+}
+
+void TerminateExistingHUDProcess(void) {
+    pid_t pid = ReadStoredHUDPid();
     notify_post(NOTIFY_DESTROY_HUD);
 
+    if (pid > 1) {
+        // Dá uma janela curta para o processo encerrar via NOTIFY_DESTROY_HUD
+        for (int i = 0; i < 10; ++i) {
+            if (kill(pid, 0) != 0) {
+                break;
+            }
+            usleep(20000); // 20 ms
+        }
+
+        // Garante o encerramento se ainda estiver vivo
+        if (kill(pid, 0) == 0) {
+            kill(pid, SIGKILL);
+            waitpid(pid, nullptr, WNOHANG);
+        }
+    }
+
+    RemovePidFileIfMatches(pid);
+}
+
+const char *GetCurrentExecutablePath(void) {
+    static char *executablePath = nullptr;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        uint32_t size = 0;
+        _NSGetExecutablePath(nullptr, &size);
+        if (size > 0) {
+            executablePath = static_cast<char *>(calloc(size, sizeof(char)));
+            if (executablePath) {
+                _NSGetExecutablePath(executablePath, &size);
+            }
+        }
+    });
+    return executablePath;
+}
+
+} // namespace
+
+BOOL IsHUDEnabled(void) {
+    pid_t pid = ReadStoredHUDPid();
+    if (pid <= 1) {
+        return NO;
+    }
+    // kill(pid, 0) == 0 significa que o processo existe e está ativo
+    if (kill(pid, 0) == 0) {
+        return YES;
+    }
+    // Processo já não existe: limpa arquivo de PID obsoleto
+    RemovePidFileIfMatches(pid);
+    return NO;
+}
+
+void SetHUDEnabled(BOOL isEnabled) {
+    TerminateExistingHUDProcess();
+
+    if (!isEnabled) {
+        return;
+    }
+
+    const char *execPath = GetCurrentExecutablePath();
+    if (!execPath || execPath[0] == '\0') {
+        return;
+    }
+
     posix_spawnattr_t attr;
-    posix_spawnattr_init(&attr);
+    if (posix_spawnattr_init(&attr) != 0) {
+        return;
+    }
 
     posix_spawnattr_set_persona_np(&attr, 99, POSIX_SPAWN_PERSONA_FLAGS_OVERRIDE);
     posix_spawnattr_set_persona_uid_np(&attr, 0);
     posix_spawnattr_set_persona_gid_np(&attr, 0);
+    posix_spawnattr_setpgroup(&attr, 0);
+    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
 
-    static char *executablePath = NULL;
-    uint32_t executablePathSize = 0;
-    _NSGetExecutablePath(NULL, &executablePathSize);
-    executablePath = (char *)calloc(1, executablePathSize);
-    _NSGetExecutablePath(executablePath, &executablePathSize);
-
-    if (isEnabled)
-    {
-        posix_spawnattr_setpgroup(&attr, 0);
-        posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
-
-        pid_t task_pid;
-        const char *args[] = { executablePath, "-hud", NULL };
-        posix_spawn(&task_pid, executablePath, NULL, &attr, (char **)args, environ);
-        posix_spawnattr_destroy(&attr);
-    }
-    else
-    {
-        NSString *pidString = [NSString stringWithContentsOfFile:ROOT_PATH_NS(PID_PATH)
-                                                        encoding:NSUTF8StringEncoding
-                                                           error:nil];
-
-        if (pidString)
-        {
-            pid_t pid = (pid_t)[pidString intValue];
-            kill(pid, SIGKILL);
-            unlink([ROOT_PATH_NS(PID_PATH) UTF8String]);
-        }
-    }
+    pid_t task_pid = -1;
+    const char *args[] = { execPath, "-hud", nullptr };
+    posix_spawn(&task_pid, execPath, nullptr, &attr, const_cast<char *const *>(args), environ);
+    posix_spawnattr_destroy(&attr);
 }
