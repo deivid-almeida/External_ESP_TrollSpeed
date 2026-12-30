@@ -1,3 +1,16 @@
+name: Build and Release TrollSpeed (.tipa)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag da release (ex.: v1.12.1)"
+        required: true
+        type: string
+
 jobs:
   build:
     runs-on: macos-latest
