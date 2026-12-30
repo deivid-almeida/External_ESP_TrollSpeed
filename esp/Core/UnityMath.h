@@ -1,5 +1,12 @@
 #import "UnityMath.h"
 
+#pragma once
+
+#include <cstdint>
+#include <cmath>
+#include "Vector3.h"
+// Se TMatrix estiver em outro header, inclua-o aqui também:
+// #include "TMatrix.h"
 #pragma mark - Function Unity
 
 Vector3 WorldToScreen(Vector3 obj, float *matrix, float screenX, float screenY) {
