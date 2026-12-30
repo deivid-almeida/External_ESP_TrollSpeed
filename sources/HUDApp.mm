@@ -100,6 +100,14 @@ int main(int argc, char *argv[])
 
         if (strcmp(argv[1], "-hud") == 0)
         {
+
+            static int _destroyHudToken;
+notify_register_dispatch(NOTIFY_DESTROY_HUD, &_destroyHudToken, dispatch_get_main_queue(), ^(int token) {
+    notify_cancel(token);
+    unlink([ROOT_PATH_NS(PID_PATH) UTF8String]);
+    CFRunLoopStop(CFRunLoopGetMain());
+    _exit(EXIT_SUCCESS);
+});
             pid_t pid = getpid();
 
             NSString *pidString = [NSString stringWithFormat:@"%d", pid];
