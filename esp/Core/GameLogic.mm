@@ -16,6 +16,15 @@ namespace {
     constexpr uint64_t kLocalPlayerOffset        = 0x58;
     constexpr uint64_t kPlayerIdOffset           = 0x2D0;
     constexpr uint64_t kPriDataPoolOffset        = 0x68;
+
+    // Caso COW_GamePlay_PlayerID_o já esteja declarada em GameLogic.h ou outro header,
+    // remova este bloco para evitar redefinição.
+#ifndef COW_GAMEPLAY_PLAYERID_O_DEFINED
+#define COW_GAMEPLAY_PLAYERID_O_DEFINED
+    struct COW_GamePlay_PlayerID_o {
+        int32_t m_TeamID = 0;
+    };
+#endif
 }
 
 uint64_t getMatchGame(uint64_t moduleBase) {
