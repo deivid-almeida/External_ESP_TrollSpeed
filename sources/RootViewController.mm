@@ -91,15 +91,18 @@ static const CGFloat _gAuthorLabelBottomConstraintConstantRegular = -80.f;
 - (void)viewDidLoad {
     [super viewDidLoad];
 
-    __weak typeof(self) weakSelf = self;
+#pragma push_macro("weak")
+#undef weak
+    __weak __typeof__(self) weakSelf = self;
     uint32_t status = notify_register_dispatch(NOTIFY_DESTROY_HUD, &hudNotifyToken, dispatch_get_main_queue(), ^(int token) {
-        __strong typeof(self) strongSelf = weakSelf;
+        __strong __typeof__(self) strongSelf = weakSelf;
         if (!strongSelf) return;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             [strongSelf reloadMainButtonState];
         });
     });
     hasHudNotifyToken = (status == NOTIFY_STATUS_OK);
+#pragma pop_macro("weak")
 }
 
 - (void)dealloc {
@@ -158,13 +161,16 @@ static const CGFloat _gAuthorLabelBottomConstraintConstantRegular = -80.f;
     [self setHUDEnabled:!currentlyEnabled];
 
     [self.backgroundView setUserInteractionEnabled:NO];
-    __weak typeof(self) weakSelf = self;
+#pragma push_macro("weak")
+#undef weak
+    __weak __typeof__(self) weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        __strong typeof(self) strongSelf = weakSelf;
+        __strong __typeof__(self) strongSelf = weakSelf;
         if (!strongSelf) return;
         [strongSelf reloadMainButtonState];
         strongSelf.backgroundView.userInteractionEnabled = YES;
     });
+#pragma pop_macro("weak")
 }
 
 - (void)verticalSizeClassUpdated {
