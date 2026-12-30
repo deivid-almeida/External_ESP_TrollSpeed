@@ -163,7 +163,7 @@ static const CGFloat _gAuthorLabelBottomConstraintConstantRegular = -80.f;
         __strong typeof(self) strongSelf = weakSelf;
         if (!strongSelf) return;
         [strongSelf reloadMainButtonState];
-        [strongSelf->self.backgroundView setUserInteractionEnabled:YES];
+        strongSelf.backgroundView.userInteractionEnabled = YES;
     });
 }
 
