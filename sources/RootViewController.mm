@@ -1,10 +1,3 @@
-//
-//  RootViewController.mm
-//  TrollSpeed
-//
-//  Created by Lessica on 2024/1/24.
-//
-
 #import <notify.h>
 
 #import "HUDHelper.h"
@@ -20,15 +13,15 @@ static const CGFloat _gAuthorLabelBottomConstraintConstantRegular = -80.f;
     UILabel *authorLabel;
     NSLayoutConstraint *authorLabelBottomConstraint;
     BOOL isRemoteHUDActive;
+    int hudNotifyToken;
+    BOOL hasHudNotifyToken;
 }
 
-- (BOOL)isHUDEnabled
-{
+- (BOOL)isHUDEnabled {
     return IsHUDEnabled();
 }
 
-- (void)setHUDEnabled:(BOOL)enabled
-{
+- (void)setHUDEnabled:(BOOL)enabled {
     SetHUDEnabled(enabled);
 }
 
@@ -36,41 +29,37 @@ static const CGFloat _gAuthorLabelBottomConstraintConstantRegular = -80.f;
     CGRect bounds = UIScreen.mainScreen.bounds;
 
     self.view = [[UIView alloc] initWithFrame:bounds];
-    self.view.backgroundColor = [UIColor colorWithRed:0.0f / 255.0f green:0.0f / 255.0f blue:0.0f / 255.0f alpha:.580f / 1.0f];  // rgba(0, 0, 0, 0.580)
+    self.view.backgroundColor = [UIColor colorWithRed:0.0f green:0.0f blue:0.0f alpha:0.580f];
 
     self.backgroundView = [[UIView alloc] initWithFrame:bounds];
     self.backgroundView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     self.backgroundView.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor * _Nonnull(UITraitCollection * _Nonnull traitCollection) {
         if ([traitCollection userInterfaceStyle] == UIUserInterfaceStyleDark) {
-            return [UIColor colorWithRed:28/255.0 green:74/255.0 blue:82/255.0 alpha:1.0];  // rgba(28, 74, 82, 1.0)
-        } else {
-            return [UIColor colorWithRed:26/255.0 green:188/255.0 blue:156/255.0 alpha:1.0];  // rgba(26, 188, 156, 1.0)
+            return [UIColor colorWithRed:28.0 / 255.0 green:74.0 / 255.0 blue:82.0 / 255.0 alpha:1.0];
         }
+        return [UIColor colorWithRed:26.0 / 255.0 green:188.0 / 255.0 blue:156.0 / 255.0 alpha:1.0];
     }];
     [self.view addSubview:self.backgroundView];
 
     mainButton = [UIButton buttonWithType:UIButtonTypeSystem];
     [mainButton setTintColor:[UIColor whiteColor]];
     [mainButton addTarget:self action:@selector(tapMainButton:) forControlEvents:UIControlEventTouchUpInside];
-    if (@available(iOS 15.0, *))
-    {
+
+    if (@available(iOS 15.0, *)) {
         UIButtonConfiguration *config = [UIButtonConfiguration tintedButtonConfiguration];
         [config setTitleTextAttributesTransformer:^NSDictionary <NSAttributedStringKey, id> * _Nonnull(NSDictionary <NSAttributedStringKey, id> * _Nonnull textAttributes) {
             NSMutableDictionary *newAttributes = [textAttributes mutableCopy];
-            [newAttributes setObject:[UIFont boldSystemFontOfSize:32.0] forKey:NSFontAttributeName];
+            newAttributes[NSFontAttributeName] = [UIFont boldSystemFontOfSize:32.0];
             return newAttributes;
         }];
         [config setCornerStyle:UIButtonConfigurationCornerStyleLarge];
         [mainButton setConfiguration:config];
-    }
-    else
-    {
+    } else {
         [mainButton.titleLabel setFont:[UIFont boldSystemFontOfSize:32.0]];
     }
     [self.backgroundView addSubview:mainButton];
 
     UILayoutGuide *safeArea = self.backgroundView.safeAreaLayoutGuide;
-
     [mainButton setTranslatesAutoresizingMaskIntoConstraints:NO];
     [NSLayoutConstraint activateConstraints:@[
         [mainButton.centerXAnchor constraintEqualToAnchor:safeArea.centerXAnchor],
@@ -82,7 +71,6 @@ static const CGFloat _gAuthorLabelBottomConstraintConstantRegular = -80.f;
     [authorLabel setTextAlignment:NSTextAlignmentCenter];
     [authorLabel setTextColor:[UIColor whiteColor]];
     [authorLabel setFont:[UIFont systemFontOfSize:14.0]];
-    [authorLabel sizeToFit];
     [self.backgroundView addSubview:authorLabel];
 
     authorLabelBottomConstraint = [authorLabel.bottomAnchor constraintEqualToAnchor:safeArea.bottomAnchor constant:_gAuthorLabelBottomConstraintConstantRegular];
@@ -100,20 +88,28 @@ static const CGFloat _gAuthorLabelBottomConstraintConstantRegular = -80.f;
     [self reloadMainButtonState];
 }
 
-- (void)viewDidLayoutSubviews {
-    [super viewDidLayoutSubviews];
-}
-
 - (void)viewDidLoad {
     [super viewDidLoad];
+
+    __weak typeof(self) weakSelf = self;
+    uint32_t status = notify_register_dispatch(NOTIFY_DESTROY_HUD, &hudNotifyToken, dispatch_get_main_queue(), ^(int token) {
+        __strong typeof(self) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [strongSelf reloadMainButtonState];
+        });
+    });
+    hasHudNotifyToken = (status == NOTIFY_STATUS_OK);
 }
 
-- (void)viewDidAppear:(BOOL)animated {
-    [super viewDidAppear:animated];
+- (void)dealloc {
+    if (hasHudNotifyToken) {
+        notify_cancel(hudNotifyToken);
+        hasHudNotifyToken = NO;
+    }
 }
 
-- (void)reloadMainButtonState
-{
+- (void)reloadMainButtonState {
     isRemoteHUDActive = [self isHUDEnabled];
 
     static NSAttributedString *hintAttributedString = nil;
@@ -139,69 +135,49 @@ static const CGFloat _gAuthorLabelBottomConstraintConstantRegular = -80.f;
         hintAttributedString = [[NSAttributedString alloc] initWithString:hintText attributes:defaultAttributes];
 
         NSString *creditsText = NSLocalizedString(@"Telegram: @Flork0", nil);
-        NSMutableAttributedString *creditsAttributedText = [[NSMutableAttributedString alloc] initWithString:creditsText attributes:creditsAttributes];
-
-        creditsAttributedString = creditsAttributedText;
+        creditsAttributedString = [[NSAttributedString alloc] initWithString:creditsText attributes:creditsAttributes];
     });
 
-    [mainButton setTitle:(isRemoteHUDActive ? NSLocalizedString(@"Exit HUD", nil) : NSLocalizedString(@"Open HUD", nil)) forState:UIControlStateNormal];
+    NSString *buttonTitle = isRemoteHUDActive ? NSLocalizedString(@"Exit HUD", nil) : NSLocalizedString(@"Open HUD", nil);
+    [mainButton setTitle:buttonTitle forState:UIControlStateNormal];
     [authorLabel setAttributedText:(isRemoteHUDActive ? hintAttributedString : creditsAttributedString)];
 }
 
-- (void)tapAuthorLabel:(UITapGestureRecognizer *)sender
-{
+- (void)tapAuthorLabel:(UITapGestureRecognizer *)sender {
     if (isRemoteHUDActive) {
         return;
     }
-    NSString *repoURLString = @"https://t.me/Flork0";
-    NSURL *repoURL = [NSURL URLWithString:repoURLString];
-    [[UIApplication sharedApplication] openURL:repoURL options:@{} completionHandler:nil];
-}
-
-- (void)tapMainButton:(UIButton *)sender
-{
-    BOOL isNowEnabled = [self isHUDEnabled];
-    [self setHUDEnabled:!isNowEnabled];
-    isNowEnabled = !isNowEnabled;
-
-    if (isNowEnabled)
-    {
-        [self.backgroundView setUserInteractionEnabled:NO];
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-            dispatch_async(dispatch_get_main_queue(), ^{
-                [self reloadMainButtonState];
-                [self.backgroundView setUserInteractionEnabled:YES];
-            });
-        });
-    }
-    else
-    {
-        [self.backgroundView setUserInteractionEnabled:NO];
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            [self reloadMainButtonState];
-            [self.backgroundView setUserInteractionEnabled:YES];
-        });
+    NSURL *repoURL = [NSURL URLWithString:@"https://t.me/Flork0"];
+    if (repoURL) {
+        [[UIApplication sharedApplication] openURL:repoURL options:@{} completionHandler:nil];
     }
 }
 
-- (void)verticalSizeClassUpdated
-{
+- (void)tapMainButton:(UIButton *)sender {
+    BOOL currentlyEnabled = [self isHUDEnabled];
+    [self setHUDEnabled:!currentlyEnabled];
+
+    [self.backgroundView setUserInteractionEnabled:NO];
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        __strong typeof(self) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        [strongSelf reloadMainButtonState];
+        [strongSelf->self.backgroundView setUserInteractionEnabled:YES];
+    });
+}
+
+- (void)verticalSizeClassUpdated {
     UIUserInterfaceSizeClass verticalClass = self.traitCollection.verticalSizeClass;
-    if (verticalClass == UIUserInterfaceSizeClassCompact) {
-        [authorLabelBottomConstraint setConstant:_gAuthorLabelBottomConstraintConstantCompact];
-    } else {
-        [authorLabelBottomConstraint setConstant:_gAuthorLabelBottomConstraintConstantRegular];
-    }
+    CGFloat constant = (verticalClass == UIUserInterfaceSizeClassCompact)
+        ? _gAuthorLabelBottomConstraintConstantCompact
+        : _gAuthorLabelBottomConstraintConstantRegular;
+    [authorLabelBottomConstraint setConstant:constant];
 }
 
-- (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection
-{
+- (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+    [super traitCollectionDidChange:previousTraitCollection];
     [self verticalSizeClassUpdated];
-}
-
-- (void)viewWillTransitionToSize:(CGSize)size withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator
-{
-    [super viewWillTransitionToSize:size withTransitionCoordinator:coordinator];
 }
 
 @end
