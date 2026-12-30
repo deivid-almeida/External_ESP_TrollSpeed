@@ -26,7 +26,11 @@ jobs:
           submodules: recursive
 
       - name: Install dependencies
-        run: brew install ldid make
+        run: |
+          curl -fsSL https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_macosx_x86_64 -o ldid
+          sudo mkdir -p /usr/local/bin
+          sudo install -m755 ldid /usr/local/bin/ldid
+          rm ldid
 
       - name: Install Theos
         run: |
@@ -41,7 +45,6 @@ jobs:
 
       - name: Build
         run: |
-          export PATH="$(brew --prefix make)/libexec/gnubin:$PATH"
           make package FINALPACKAGE=1
           ls -la packages/
 
