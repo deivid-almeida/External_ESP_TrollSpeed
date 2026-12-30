@@ -1,5 +1,6 @@
 #import <cstdint>
 #import <cstdlib>
+#import <cstring>
 #import <signal.h>
 #import <spawn.h>
 #import <notify.h>
@@ -108,11 +109,13 @@ void SetHUDEnabled(BOOL isEnabled) {
 
     const char *execPath = GetCurrentExecutablePath();
     if (!execPath || execPath[0] == '\0') {
+        NSLog(@"[HUDHelper] Caminho do executável inválido");
         return;
     }
 
     posix_spawnattr_t attr;
     if (posix_spawnattr_init(&attr) != 0) {
+        NSLog(@"[HUDHelper] posix_spawnattr_init falhou");
         return;
     }
 
@@ -124,6 +127,18 @@ void SetHUDEnabled(BOOL isEnabled) {
 
     pid_t task_pid = -1;
     const char *args[] = { execPath, "-hud", nullptr };
-    posix_spawn(&task_pid, execPath, nullptr, &attr, const_cast<char *const *>(args), environ);
+    int spawnErr = posix_spawn(&task_pid, execPath, nullptr, &attr, const_cast<char *const *>(args), environ);
     posix_spawnattr_destroy(&attr);
+
+    if (spawnErr != 0) {
+        NSLog(@"[HUDHelper] posix_spawn falhou: %d (%s)", spawnErr, strerror(spawnErr));
+        return;
+    }
+
+    for (int i = 0; i < 15; ++i) {
+        if (IsHUDEnabled()) {
+            break;
+        }
+        usleep(20000); // 20 ms (até 300 ms)
+    }
 }
