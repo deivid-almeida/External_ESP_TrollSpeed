@@ -4,7 +4,6 @@
 #include <cmath>
 #include "Vector3.h"
 
-// Caso TMatrix já exista em outro header do seu projeto, inclua-o aqui e remova este bloco.
 #ifndef TMATRIX_DEFINED
 #define TMATRIX_DEFINED
 struct TMatrix {
@@ -12,7 +11,6 @@ struct TMatrix {
 };
 #endif
 
-// Ajuste conforme a sua função real de leitura de memória se já existir em MemoryUtils.h
 #ifndef _read
 template <typename T>
 inline bool _read(uint64_t address, T *out, size_t size = sizeof(T)) {
@@ -28,13 +26,18 @@ inline Vector3 WorldToScreen(Vector3 obj, float *matrix, float screenX, float sc
         return Vector3::zero();
     }
 
-    float w = matrix[3] * obj.X + matrix[7] * obj.Y + matrix[11] * obj.Z + matrix[15];
+    // Ajuste .x / .y / .z caso a sua Vector3 use outros nomes de campos
+    float ox = obj.x;
+    float oy = obj.y;
+    float oz = obj.z;
+
+    float w = matrix[3] * ox + matrix[7] * oy + matrix[11] * oz + matrix[15];
     if (w < 0.01f) {
         return Vector3::zero();
     }
 
-    float x = matrix[0] * obj.X + matrix[4] * obj.Y + matrix[8] * obj.Z + matrix[12];
-    float y = matrix[1] * obj.X + matrix[5] * obj.Y + matrix[9] * obj.Z + matrix[13];
+    float x = matrix[0] * ox + matrix[4] * oy + matrix[8] * oz + matrix[12];
+    float y = matrix[1] * ox + matrix[5] * oy + matrix[9] * oz + matrix[13];
 
     x /= w;
     y /= w;
@@ -50,7 +53,6 @@ inline Vector3 getPositionExt(uint64_t transObj2) {
         return Vector3::zero();
     }
 
-    // Substitua os deslocamentos e o layout de TMatrix pelos do seu projeto/dump
     uint64_t matrix = 0;
     uint64_t matrixList = 0;
     int index = 0;
