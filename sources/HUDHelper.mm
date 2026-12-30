@@ -13,11 +13,6 @@
 
 extern "C" char **environ;
 
-#define POSIX_SPAWN_PERSONA_FLAGS_OVERRIDE 1
-extern "C" int posix_spawnattr_set_persona_np(const posix_spawnattr_t* __restrict, uid_t, uint32_t);
-extern "C" int posix_spawnattr_set_persona_uid_np(const posix_spawnattr_t* __restrict, uid_t);
-extern "C" int posix_spawnattr_set_persona_gid_np(const posix_spawnattr_t* __restrict, uid_t);
-
 namespace {
 
 pid_t ReadStoredHUDPid(void) {
@@ -119,9 +114,6 @@ void SetHUDEnabled(BOOL isEnabled) {
         return;
     }
 
-    posix_spawnattr_set_persona_np(&attr, 99, POSIX_SPAWN_PERSONA_FLAGS_OVERRIDE);
-    posix_spawnattr_set_persona_uid_np(&attr, 0);
-    posix_spawnattr_set_persona_gid_np(&attr, 0);
     posix_spawnattr_setpgroup(&attr, 0);
     posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
 
@@ -130,8 +122,8 @@ void SetHUDEnabled(BOOL isEnabled) {
     int spawnErr = posix_spawn(&task_pid, execPath, nullptr, &attr, const_cast<char *const *>(args), environ);
     posix_spawnattr_destroy(&attr);
 
+    NSLog(@"[HUDHelper] spawnErr=%d pid=%d (%s)", spawnErr, task_pid, spawnErr != 0 ? strerror(spawnErr) : "ok");
     if (spawnErr != 0) {
-        NSLog(@"[HUDHelper] posix_spawn falhou: %d (%s)", spawnErr, strerror(spawnErr));
         return;
     }
 
