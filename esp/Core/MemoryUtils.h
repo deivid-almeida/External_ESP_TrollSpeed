@@ -2,13 +2,14 @@
 #define MemoryUtils_h
 
 #include <mach/mach.h>
+#include <mach/vm_map.h>
 #include <sys/sysctl.h>
+#include <cstdint>
+#include <cstring>
 #include <string>
+#include <type_traits>
 
-#pragma mark - Get PID
-
-static mach_port_t get_task;
-static pid_t Processpid;
+extern mach_port_t g_gameTask;
 
 extern "C" kern_return_t mach_vm_region_recurse(vm_map_t                 map,
                                                 mach_vm_address_t        *address,
@@ -17,18 +18,32 @@ extern "C" kern_return_t mach_vm_region_recurse(vm_map_t                 map,
                                                 vm_region_recurse_info_t info,
                                                 mach_msg_type_number_t   *infoCnt);
 
-inline bool isVaildPtr(long addr){
-    return addr > 0x100000000 && addr < 0x1600000000;
+inline bool isValidPtr(uint64_t addr) {
+    // Faixa típica de endereços de usuário em arquiteturas ARM64/x86_64 no Darwin
+    return addr >= 0x100000000ULL && addr < 0x2000000000ULL;
 }
 
-pid_t GetGameProcesspid(char* GameProcessName);
-vm_map_offset_t GetGameModule_Base(char* GameProcessName);
-bool _read(long addr, void *buffer, int len);
+// Mantido como alias caso algum código externo ainda chame isVaildPtr
+inline bool isVaildPtr(uint64_t addr) {
+    return isValidPtr(addr);
+}
 
-template<typename T> T ReadAddr(long address) {
-    T data;
-    _read(address, reinterpret_cast<void *>(&data), sizeof(T));
-    return data;
+pid_t GetGameProcesspid(const char *gameProcessName);
+mach_vm_address_t GetGameModule_Base(const char *gameProcessName);
+bool _read(uint64_t addr, void *buffer, size_t len);
+
+template <typename T>
+inline bool TryReadAddr(uint64_t address, T &outValue) {
+    static_assert(std::is_trivially_copyable<T>::value, "T deve ser trivially copyable");
+    outValue = T{};
+    return _read(address, &outValue, sizeof(T));
+}
+
+template <typename T>
+inline T ReadAddr(uint64_t address) {
+    T value{};
+    _read(address, &value, sizeof(T));
+    return value;
 }
 
 #endif
